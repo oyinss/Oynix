@@ -1,0 +1,13 @@
+#!/bin/sh
+# Power off from anywhere: launchers, bash -c, scripts.
+# -i ignores block inhibitors; the polkit rule in
+# etc/polkit-1/rules.d/49-suspend-ignore-inhibit.rules allows that without a
+# password for wheel in a local active session.
+#
+# With arguments, defer to the real /usr/bin/poweroff so flags like -f keep
+# their meaning for scripts.
+if [ "$#" -gt 0 ]; then
+    exec /usr/bin/poweroff "$@"
+fi
+
+systemctl poweroff -i --no-block || loginctl poweroff -i

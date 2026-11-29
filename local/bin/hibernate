@@ -1,0 +1,14 @@
+#!/bin/sh
+# Hibernate from anywhere, including app launchers and `bash -c`, where the zsh
+# alias does not exist.
+#
+# -i ignores block inhibitors (an agent run, a download, a call), which the
+#    polkit rule in etc/polkit-1/rules.d/49-suspend-ignore-inhibit.rules allows
+#    without a password for wheel in a local active session.
+# --no-block returns before the image is written, so the caller is not stuck in
+#    the suspend transition.
+#
+# Hibernate, not S3: this machine cannot restore its NVIDIA-driven output from
+# suspend, so `systemctl suspend` comes back with blank windows.
+
+systemctl hibernate -i --no-block || loginctl hibernate -i

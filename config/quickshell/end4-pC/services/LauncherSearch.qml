@@ -473,7 +473,11 @@ Singleton {
                 if (cleanedCommand.startsWith(Config.options.search.prefix.shellCommand)) {
                     cleanedCommand = cleanedCommand.slice(Config.options.search.prefix.shellCommand.length);
                 }
-                Quickshell.execDetached(["bash", "-c", root.query.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${cleanedCommand}'` : cleanedCommand]);
+                // `enable -n suspend` drops bash's own `suspend` builtin for this
+                // invocation, so a typed "suspend" resolves to the wrapper in
+                // ~/.local/bin instead of failing with "cannot suspend: no job
+                // control". Nothing else here depends on that builtin.
+                Quickshell.execDetached(["bash", "-c", root.query.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${StringUtils.shellSingleQuoteEscape(cleanedCommand)}'` : `enable -n suspend 2>/dev/null; ${cleanedCommand}`]);
             }
         });
         const webSearchResultObject = resultComp.createObject(null, {

@@ -1,17 +1,26 @@
-// Allow a local, active member of wheel to suspend even when an application
-// holds a block inhibitor (an agent run, a download, a call, anything that
-// claims "do not sleep now").
+// Allow a local, active member of wheel to suspend, hibernate, power off or
+// reboot even when an application holds a block inhibitor (an agent run, a
+// download, a call, anything that claims "do not sleep now").
 //
-// Without this rule the action
+// Without this rule these actions
 //   org.freedesktop.login1.suspend-ignore-inhibit
-// defaults to auth_admin_keep, which is why "systemctl suspend -i" normally
-// asks for a password or has to be run with sudo.
+//   org.freedesktop.login1.hibernate-ignore-inhibit
+//   org.freedesktop.login1.power-off-ignore-inhibit
+//   org.freedesktop.login1.reboot-ignore-inhibit
+// default to auth_admin_keep, which is why the "-i" variants normally ask for a
+// password or need sudo.
 //
-// The plain "systemctl suspend" action is already allowed for an active session
-// without any rule; this only adds the "ignore the inhibitors" variant.
+// The plain variants are already allowed for an active session without any rule;
+// this only adds the "ignore the inhibitors" forms.
 
 polkit.addRule(function (action, subject) {
-    if (action.id === "org.freedesktop.login1.suspend-ignore-inhibit" &&
+    var allowed = [
+        "org.freedesktop.login1.suspend-ignore-inhibit",
+        "org.freedesktop.login1.hibernate-ignore-inhibit",
+        "org.freedesktop.login1.power-off-ignore-inhibit",
+        "org.freedesktop.login1.reboot-ignore-inhibit"
+    ];
+    if (allowed.indexOf(action.id) !== -1 &&
         subject.local &&
         subject.active &&
         subject.isInGroup("wheel")) {

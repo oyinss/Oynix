@@ -1,0 +1,12 @@
+#!/bin/sh
+# Bare `sleep` sleeps the machine, so it works from the Super menu and from
+# scripts without a shell alias. With arguments it stays /usr/bin/sleep
+# unchanged, because `sleep 5` must keep meaning "wait five seconds".
+#
+# This machine cannot restore its NVIDIA-driven output from S3, so expect blank
+# windows after waking. `hibernate` is the variant that brings the session back.
+if [ "$#" -gt 0 ]; then
+    exec /usr/bin/sleep "$@"
+fi
+
+systemctl suspend -i --no-block || loginctl suspend -i

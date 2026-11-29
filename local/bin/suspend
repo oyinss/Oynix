@@ -1,0 +1,9 @@
+#!/bin/sh
+# Suspend (S3) from anywhere: launchers, bash -c, scripts. The zsh alias does
+# not exist outside interactive shells, and bash's own `suspend` builtin only
+# stops the shell.
+#
+# Caution: this machine cannot restore its NVIDIA-driven output from S3, so
+# windows come back blank and single-instance apps refuse to reopen. Prefer
+# `hibernate` when the session must survive.
+systemctl suspend -i --no-block || loginctl suspend -i

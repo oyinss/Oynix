@@ -25,10 +25,11 @@ Singleton {
     }
 
     function suspend() {
-        // Same two-step the shell `suspend` function uses, so the button and the
-        // terminal cannot diverge: try a normal suspend, and if a block inhibitor
-        // refuses it (an agent run, a download), force it. --no-block keeps the
-        // caller out of the suspend transition.
+        // Sleep means S3 here, on purpose. Be aware: this machine cannot restore
+        // the display from S3 (nvidia-drm "Flip event timeout on head 0"), so
+        // windows usually come back blank and single-instance apps then refuse
+        // to reopen. Use Hibernate below when the session must survive.
+        // Plain first, then force if a block inhibitor refuses it.
         Quickshell.execDetached(["bash", "-c", "systemctl suspend --no-block || systemctl suspend -i --no-block || loginctl suspend -i"]);
     }
 
@@ -46,7 +47,9 @@ Singleton {
     }
 
     function hibernate() {
-        Quickshell.execDetached(["bash", "-c", `systemctl hibernate || loginctl hibernate`]);
+        // Same -i variant as suspend(): a block inhibitor (agent run, download)
+        // must not silently turn this into a no-op.
+        Quickshell.execDetached(["bash", "-c", `systemctl hibernate -i --no-block || loginctl hibernate -i`]);
     }
 
     function poweroff() {
