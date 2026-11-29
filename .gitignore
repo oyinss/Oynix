@@ -11,3 +11,10 @@ config/text_expander/xfiles.yml
 local/bin/pisol-otp-notify.sh
 config/systemd/user/pisol-otp-notify.service
 __pycache__/
+
+# Machine-local overrides and anything that could hold key material
+config/zsh/local/
+*.pem
+id_*
+*.key
+.ssh/

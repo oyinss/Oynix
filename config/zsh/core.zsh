@@ -267,6 +267,7 @@ function random_bars() {
 
 # Add to ~/.zshrc to ignore history for commands containing secrets:
 setopt HIST_IGNORE_SPACE
+setopt APPEND_HISTORY INC_APPEND_HISTORY
 export HISTIGNORE='sudo -S *'
 export CUA_DRIVER_RS_ENABLE_WAYLAND=1
 
@@ -274,3 +275,11 @@ export CUA_DRIVER_RS_ENABLE_WAYLAND=1
 # `source ~/.p10k.zsh` line; both now live in the prompt section above, which is what
 # stops the wizard from rewriting ~/.zshrc (and replacing the symlink to this file with
 # a regular copy). See the NOTE in that section before changing those two lines.
+
+# --- ssh-agent (systemd user socket) ---
+# The socket path is generic and stays here. The key list names private keys, so
+# it lives in an untracked file under config/zsh/local/ instead of this repo.
+if [[ -o interactive && -n "$XDG_RUNTIME_DIR" ]]; then
+  export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR}/ssh-agent.socket"
+fi
+[[ -f "$ZSH_CONFIG_DIR/local/ssh-keys.zsh" ]] && source "$ZSH_CONFIG_DIR/local/ssh-keys.zsh"
