@@ -1,0 +1,11 @@
+#!/bin/sh
+# Delegate to the real xdg-open with a clean library path.
+#
+# ACP agents such as mistral-vibe are PyInstaller bundles that put their own
+# _internal directory on LD_LIBRARY_PATH. Child processes inherit it, so a
+# Firefox-based browser loads the agent's older libstdc++ and dies with
+# "GLIBCXX_3.4.30 not found" before drawing a window. Provider sign-in then
+# looks like it does nothing. Dropping the two variables costs nothing and keeps
+# every launcher path working, including agents started before BROWSER was set.
+unset LD_LIBRARY_PATH LD_PRELOAD
+exec /usr/bin/xdg-open "$@"

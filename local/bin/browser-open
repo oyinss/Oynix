@@ -1,0 +1,12 @@
+#!/bin/sh
+# Open a URL in the default browser with a clean library path.
+#
+# ACP agents such as mistral-vibe ship their own libstdc++ under _internal and
+# leak it through LD_LIBRARY_PATH. Firefox-based browsers then load that older
+# libstdc++, fail with "GLIBCXX_3.4.30 not found", and exit before drawing a
+# window, so the sign-in URL silently goes nowhere. Drop the leaks first.
+#
+# Used via BROWSER=~/.local/bin/browser-open, which Python's webbrowser honours.
+
+unset LD_LIBRARY_PATH LD_PRELOAD
+exec /usr/bin/xdg-open "$@"
