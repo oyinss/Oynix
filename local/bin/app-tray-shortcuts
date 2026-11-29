@@ -30,7 +30,11 @@ APPS = [
         "id": "t3code-tray",
         "name": "T3 Code",
         "icon": "t3code-nightly",
-        "launch": ["/opt/t3code-nightly-bin/t3code"],
+        # --disable-gpu: Chromium's GPU process hangs during init here
+        # (NVIDIA 620.73 + Hyprland 0.57), so GPU-enabled Electron windows are
+        # created but never mapped by the compositor. Drop the flag once a
+        # Chromium/driver update fixes the GPU path.
+        "launch": ["/opt/t3code-nightly-bin/t3code", "--disable-gpu"],
         "quit": ["/opt/t3code-nightly-bin/t3code"],
     },
     {
