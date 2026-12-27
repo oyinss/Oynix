@@ -28,7 +28,6 @@ matches:
   - trigger: ";LOL"
     replace: "😂"
 
-
   - trigger: ";lmao"
     replace: "🤣"
 
@@ -40,3 +39,6 @@ matches:
 
   - trigger: ";rc"
     replace: "🔴 "
+
+  - trigger: ";bc"
+    replace: "🔵 "

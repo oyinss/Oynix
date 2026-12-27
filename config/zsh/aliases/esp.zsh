@@ -47,7 +47,7 @@ exp.() {
 
 add_trigger() {
   local match_dir="$HOME/.config/text_expander"
-  local target=$(find "$match_dir" -maxdepth 1 -type f -name '*.yml' | fzf --no-preview --prompt="Select target YAML: " --height=10)
+  local target=$(find -L "$match_dir" -maxdepth 1 -type f -name '*.yml' | fzf --no-preview --prompt="Select target YAML: " --height=10)
   local tmpfile=$(mktemp)
 
   if [[ -z "$target" ]]; then
@@ -80,7 +80,12 @@ add_trigger() {
     echo >> "$target"
     cat "$tmpfile" >> "$target"
     echo "All triggers appended to $target"
-    echo "Run 'sudo systemctl restart text_expander' when ready."
+    echo "Restarting text_expander..."
+    if sudo systemctl restart text_expander; then
+      echo "text_expander restarted - new triggers are live."
+    else
+      echo "Restart failed - run 'sudo systemctl restart text_expander' manually."
+    fi
   else
     echo "No triggers were added."
   fi
@@ -90,11 +95,17 @@ add_trigger() {
 
 edit_match() {
   local match_dir="$HOME/.config/text_expander"
-  local target=$(find "$match_dir" -maxdepth 1 -type f -name '*.yml' | fzf --no-preview --prompt="Select YAML to edit: " --height=10)
+  local target=$(find -L "$match_dir" -maxdepth 1 -type f -name '*.yml' | fzf --no-preview --prompt="Select YAML to edit: " --height=10)
 
   if [[ -z "$target" ]]; then
     return 1
   fi
 
   nvim "$target"
+}
+
+# Short form of the old Espanso `add` helper: pick a YAML, then enter
+# trigger/replacement pairs and append them to that file.
+add() {
+  add_trigger "$@"
 }

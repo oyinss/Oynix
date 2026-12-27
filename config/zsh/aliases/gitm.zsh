@@ -1,6 +1,6 @@
 #!/bin/zsh
 
-git.() {
+vc() {
   local reset=$'\033[0m'
   local blue=$'\033[38;5;75m'
   local cyan=$'\033[38;5;80m'
@@ -253,7 +253,6 @@ git.() {
     fi
 
     eval "${commands[$plain_choice]}"
-    break
   done
 }
 

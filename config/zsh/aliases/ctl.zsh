@@ -36,15 +36,15 @@ ctl() {
 
   local -a menu=(
     "${green}󰄬${reset} ${purple}Enable now${reset}"
-    "${red}󰅖${reset} ${purple}Disable now${reset}"
+    "${red}󰅙${reset} ${purple}Disable now${reset}"
     "${green}󰐊${reset} ${purple}Start${reset}"
     "${yellow}󰑓${reset} ${purple}Restart${reset}"
     "${cyan}󰒓${reset} ${purple}Status${reset}"
-    "${orange}󰅙${reset} ${purple}Cancel${reset}"
+    "${red}󰅙${reset} ${purple}Cancel${reset}"
   )
 
   local action plain_action
-  action=$(printf "%s\n" "${menu[@]}" | fzf --no-preview --ansi --prompt="Action › " --height=7)
+  action=$(printf "%s\n" "${menu[@]}" | fzf --no-preview --ansi --prompt="Action › " --height=14)
   plain_action=$(print -r -- "$action" | sed $'s/\x1B\\[[0-9;]*[A-Za-z]//g')
 
   case "$plain_action" in
@@ -52,7 +52,7 @@ ctl() {
       sudo systemctl enable "$service"
       echo "Enabled $service"
       ;;
-    "󰅖 Disable now")
+    "󰅙 Disable now")
       sudo systemctl disable "$service"
       echo "Disabled $service"
       ;;

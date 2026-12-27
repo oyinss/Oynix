@@ -40,7 +40,6 @@ plug "zsh-users/zsh-autosuggestions"
 plug "zsh-users/zsh-syntax-highlighting"
 plug "zsh-users/zsh-history-substring-search"
 plug "zap-zsh/supercharge"
-plug "oyinss/ginit"
 plug "zap-zsh/vim"
 plug "zap-zsh/fzf"
 plug "zap-zsh/sudo"
@@ -283,3 +282,7 @@ if [[ -o interactive && -n "$XDG_RUNTIME_DIR" ]]; then
   export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR}/ssh-agent.socket"
 fi
 [[ -f "$ZSH_CONFIG_DIR/local/ssh-keys.zsh" ]] && source "$ZSH_CONFIG_DIR/local/ssh-keys.zsh"
+
+
+# Added by Antigravity CLI installer
+export PATH="$HOME/.local/bin:$PATH"

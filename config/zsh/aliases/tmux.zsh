@@ -1,15 +1,15 @@
 #!/bin/zsh
 
-# tmx — fzf-driven tmux session manager, styled after the `pis` menu function.
+# t — fzf-driven tmux session manager, styled after the `pis` menu function.
 #
 # Usage:
-#   tmx                        interactive menu
-#   tmx ls                     list sessions (table)
-#   tmx new [name] [dir]       create a session (attach outside tmux / switch inside)
-#   tmx attach [name]          attach outside tmux, switch-client inside tmux
-#   tmx rename [old] [new]     rename a session
-#   tmx kill [name]            kill a session, with a live-work check
-#   tmx repo                   new session for a git repo under $TMUX_REPO_ROOT
+#   t                        interactive menu
+#   t ls                     list sessions (table)
+#   t new [name] [dir]       create a session (attach outside tmux / switch inside)
+#   t attach [name]          attach outside tmux, switch-client inside tmux
+#   t rename [old] [new]     rename a session
+#   t kill [name]            kill a session, with a live-work check
+#   t repo                   new session for a git repo under $TMUX_REPO_ROOT
 #
 # Context matters: `tmux new`/`attach` start a client, which cannot nest, so
 # inside a session these helpers use attach-avoiding verbs (switch-client).
@@ -340,7 +340,7 @@ _tm_rename_flow() {
 # entry point
 # ---------------------------------------------------------------------------
 
-tmx() {
+t() {
   emulate -L zsh
 
   if ! command -v tmux >/dev/null 2>&1; then
@@ -381,8 +381,8 @@ tmx() {
     ""|menu)
       ;;
     *)
-      echo "Unknown tmx command: $1" >&2
-      echo "Usage: tmx [ls|new|attach|rename|kill|repo]" >&2
+      echo "Unknown t command: $1" >&2
+      echo "Usage: t [ls|new|attach|rename|kill|repo]" >&2
       return 1
       ;;
   esac
@@ -414,13 +414,14 @@ tmx() {
     ["$quit_label"]=":"
   )
 
+  # New Session first, then Attach / Switch, then List Sessions.
   local -a menu=(
-    "${green}󰆍${reset} ${purple}Attach / Switch Session${reset}"
     "${cyan}󰐕${reset} ${purple}New Session${reset}"
+    "${green}󰆍${reset} ${purple}Attach / Switch Session${reset}"
+    "${yellow}󰒓${reset} ${purple}List Sessions${reset}"
     "${blue}󰉋${reset} ${purple}New Session for Repo${reset}"
     "${yellow}󰏫${reset} ${purple}Rename Session${reset}"
     "${red}󰗼${reset} ${purple}Kill Session${reset}"
-    "${yellow}󰒓${reset} ${purple}List Sessions${reset}"
     "${orange}󰅙${reset} ${purple}Quit${reset}"
   )
 
