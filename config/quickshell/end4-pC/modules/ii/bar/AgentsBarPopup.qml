@@ -15,18 +15,22 @@ LazyLoader {
     property Item anchorItem
     property string selectedProvider: AgentsBar.selectedProvider
     readonly property var providers: [
+        { id: "claude", label: "Claude", asset: "claude.svg" },
         { id: "codex", label: "Codex", asset: "codex.svg" },
         { id: "opencode-go", label: "OpenCode Go", asset: "opencodego.svg" },
+        { id: "google", label: "Gemini", asset: "gemini.svg" },
         { id: "deepseek", label: "DeepSeek", asset: "deepseek.svg" },
         { id: "hermes", label: "Hermes", asset: "hermes.png" }
     ]
     readonly property var selectedRows: AgentsBar.providerRows.filter(row => row.providerId === root.selectedProvider)
     signal requestClose()
 
-    readonly property var accountManagerProviders: ["codex", "opencode-go", "deepseek", "hermes"]
+    readonly property var accountManagerProviders: ["claude", "codex", "opencode-go", "google", "deepseek", "hermes"]
     readonly property bool hasAccountManager: root.accountManagerProviders.indexOf(root.selectedProvider) !== -1
     readonly property string accountManagerLabel: ({
+        "claude": "Manage Claude account",
         "codex": "Manage Codex account",
+        "google": "Manage Google AI subscription",
         "deepseek": "Manage DeepSeek account",
         "opencode-go": "Manage OpenCode account",
         "hermes": "Open Nous Portal billing"
@@ -39,10 +43,16 @@ LazyLoader {
             Quickshell.execDetached(["xdg-open", "https://portal.nousresearch.com/billing"])
             return
         }
+        if (root.selectedProvider === "google") {
+            Quickshell.execDetached(["xdg-open", "https://one.google.com/ai"])
+            return
+        }
         const home = Quickshell.env("HOME")
-        const command = root.selectedProvider === "codex"
-            ? `"${home}/.local/bin/codex-account"`
-            : `"${home}/.opencode/bin/opencode" auth login ${root.selectedProvider}`
+        const command = root.selectedProvider === "claude"
+            ? `claude auth login`
+            : (root.selectedProvider === "codex"
+                ? `"${home}/.local/bin/codex-account"`
+                : `"${home}/.opencode/bin/opencode" auth login ${root.selectedProvider}`)
         Quickshell.execDetached([
             "bash",
             "-lc",

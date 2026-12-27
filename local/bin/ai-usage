@@ -8,6 +8,7 @@ timestamps leave this process.
 Providers
   codex        ~/.codex/auth.json (ChatGPT OAuth) -> chatgpt.com/backend-api/wham/usage
   opencode-go  `ai-agent-credential opencode-go`  -> opencode.ai/zen/go/v1/usage
+  google       Antigravity sign-in -> `agy usage --json` (shown as Gemini)
 
 Output (stdout, exit 0 even when a provider fails):
   {"updated": 1758100000, "providers": [
@@ -27,6 +28,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -800,10 +802,245 @@ def fetch_hermes() -> dict:
     return entry
 
 
+# --------------------------------------------------------------------------- claude
+
+
+def _parse_iso_reset(value: str | None) -> tuple[int, int]:
+    if not value or not isinstance(value, str):
+        return 0, 0
+    try:
+        from datetime import datetime
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        resets_at = int(dt.timestamp())
+        resets_in = max(0, resets_at - int(time.time()))
+        return resets_in, resets_at
+    except Exception:
+        return 0, 0
+
+
+def fetch_claude() -> dict:
+    auth_path = HOME / ".claude" / ".credentials.json"
+    entry: dict = {
+        "id": "claude",
+        "label": "Claude",
+        "icon": "auto_awesome",
+        "source": "Claude Code → ~/.claude/.credentials.json",
+        "plan": "",
+        "primary": None,
+        "warning": False,
+        "windows": [],
+        "extras": [],
+        "notes": [],
+        "error": "",
+    }
+    if not auth_path.exists():
+        entry["error"] = "not signed in; run `claude login`"
+        return entry
+    try:
+        data = json.loads(auth_path.read_text(encoding="utf-8"))
+    except Exception as error:
+        entry["error"] = f"could not read credentials: {error}"
+        return entry
+
+    oauth = data.get("claudeAiOauth") if isinstance(data, dict) else None
+    if not isinstance(oauth, dict) or not oauth.get("accessToken"):
+        entry["error"] = "no OAuth token found; run `claude login`"
+        return entry
+
+    sub_type = str(oauth.get("subscriptionType") or "").strip().lower()
+    entry["plan"] = PLAN_NAMES.get(sub_type, sub_type.title() if sub_type else "")
+
+    expires_ms = oauth.get("expiresAt")
+    if isinstance(expires_ms, (int, float)) and expires_ms / 1000 <= time.time():
+        entry["error"] = "token expired; run `claude login`"
+        return entry
+
+    status, body = http_get(
+        "https://api.anthropic.com/api/oauth/usage",
+        headers={
+            "Authorization": f"Bearer {oauth['accessToken']}",
+            "anthropic-beta": "oauth-2025-04-20",
+            "Accept": "application/json",
+            "User-Agent": "claude-code/2.1.0",
+        },
+    )
+    if status != 200:
+        entry["error"] = api_error_message(body, f"Claude usage HTTP {status}")
+        return entry
+
+    try:
+        payload = json.loads(body)
+    except Exception:
+        entry["error"] = "invalid JSON from Claude usage API"
+        return entry
+
+    for key, wid, label in (
+        ("five_hour", "session", "Session (5h)"),
+        ("seven_day", "weekly", "Weekly"),
+    ):
+        bucket = payload.get(key)
+        if isinstance(bucket, dict) and bucket.get("utilization") is not None:
+            resets_in, resets_at = _parse_iso_reset(bucket.get("resets_at"))
+            entry["windows"].append({
+                "id": wid,
+                "label": label,
+                "used_percent": round(float(bucket["utilization"]), 1),
+                "resets_in": resets_in,
+                "resets_at": resets_at,
+            })
+
+    if not entry["windows"]:
+        entry["error"] = "Claude usage API returned no quota windows"
+    return entry
+
+
+# --------------------------------------------------------------- google (gemini)
+
+AGY_TOKEN = "antigravity-oauth-token"
+AGY_TIMEOUT = 30
+# sha256("antigravity"): the folder T3 Code keeps its default Antigravity sign-in in.
+T3_AGY_PROFILE = "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32"
+AGY_REMOVED_ENV = {
+    "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",
+    "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "GOOGLE_CLOUD_QUOTA_PROJECT",
+    "GOOGLE_GENAI_USE_VERTEXAI", "GCLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT",
+    "AGY_ACP_CCPA_PROJECT", "AGY_ACP_ENABLE_OAUTH", "GEMINI_HOME", "BROWSER",
+}
+
+
+def agy_cli_path() -> str:
+    # The bar can start with a shorter PATH than a login shell has.
+    extra = [str(HOME / ".local" / "bin"), "/usr/local/bin", "/usr/bin"]
+    return shutil.which("agy", path=os.pathsep.join([os.environ.get("PATH", ""), *extra])) or ""
+
+
+def agy_sign_ins() -> list[tuple[str, pathlib.Path, bool]]:
+    """(name, token file, unified?) for each saved sign-in, in order of preference."""
+    allow_unified = os.environ.get("AGY_UNIFIED_LOGIN", "").strip().lower() in ("", "1", "true", "on")
+    found = []
+    for name, folder in (
+        ("T3 Code", HOME / ".t3/userdata/providers/antigravity" / T3_AGY_PROFILE / "antigravity-acp"),
+        ("OpenBot", HOME / ".gemini/openbot-acp"),
+        ("Antigravity", HOME / ".gemini/antigravity-acp"),
+    ):
+        unified = allow_unified and (folder / f"{AGY_TOKEN}-unified-session").exists()
+        token = folder / (f"{AGY_TOKEN}-unified" if unified else AGY_TOKEN)
+        if token.is_file():
+            found.append((name, token, unified))
+    return found
+
+
+def agy_usage(cli: str, token: pathlib.Path, unified: bool) -> subprocess.CompletedProcess:
+    """Run `agy usage --json` on a private copy of the token, the way T3 Code does.
+
+    The CLI only reads its sign-in from $HOME/.gemini, and may rewrite the file
+    when it refreshes, so it never gets to touch the original.
+    """
+    with tempfile.TemporaryDirectory(prefix="ai-usage-agy-") as home:
+        folder = pathlib.Path(home) / ".gemini" / "antigravity-cli"
+        folder.mkdir(parents=True, mode=0o700)
+        copy = folder / token.name
+        copy.touch(mode=0o600)
+        copy.write_bytes(token.read_bytes())
+        if unified:
+            (folder / f"{AGY_TOKEN}-unified-session").touch(mode=0o600)
+        env = {key: value for key, value in os.environ.items() if key not in AGY_REMOVED_ENV}
+        env.setdefault("MISE_CONFIG_DIR", str(HOME / ".config" / "mise"))
+        env.setdefault("MISE_DATA_DIR", str(HOME / ".local" / "share" / "mise"))
+        env.setdefault("SSH_CONNECTION", "127.0.0.1 0 127.0.0.1 0")
+        env.update({
+            "HOME": home,
+            "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+            "AGY_ACP_FORCE_FILE_STORAGE": "1",
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+        })
+        return subprocess.run(
+            [cli, "--log-file", os.path.join(home, "usage.log"), "usage", "--json"],
+            cwd=home, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, errors="replace", timeout=AGY_TIMEOUT,
+        )
+
+
+def gemini_windows(payload: dict) -> list[dict]:
+    """Gemini quota windows only; Claude/GPT models in Antigravity are metered apart."""
+    windows = []
+    for group in payload["command"]["data"]["groups"]:
+        for bucket in group.get("buckets") or []:
+            if not str(bucket.get("id", "")).startswith("gemini-"):
+                continue
+            remaining = bucket.get("remaining_fraction")
+            if not isinstance(remaining, (int, float)):
+                continue
+            wid, label = {
+                "5h": ("session", "Session (5h)"),
+                "weekly": ("weekly", "Weekly"),
+            }.get(bucket.get("window"), (bucket["id"], bucket.get("name") or "Quota"))
+            # An untouched window reports the Unix epoch: it has not started yet.
+            resets_in, resets_at = _parse_iso_reset(bucket.get("reset_time"))
+            windows.append({
+                "id": wid,
+                "label": label,
+                "used_percent": round(min(100.0, max(0.0, (1 - remaining) * 100)), 1),
+                "resets_in": resets_in if resets_at > 0 else 0,
+                "resets_at": max(0, resets_at),
+            })
+    return sorted(windows, key=lambda window: window["id"] != "session")
+
+
+def fetch_google() -> dict:
+    # The id stays "google" so a tab already selected in the bar config keeps working.
+    entry: dict = {
+        "id": "google",
+        "label": "Gemini",
+        "icon": "auto_awesome",
+        "source": "Antigravity CLI (agy usage)",
+        "plan": "",
+        "primary": None,
+        "warning": False,
+        "windows": [],
+        "extras": [],
+        "notes": [],
+        "error": "",
+    }
+    sign_ins = agy_sign_ins()
+    if not sign_ins:
+        entry["error"] = "not signed in to Google/Antigravity"
+        return entry
+    cli = agy_cli_path()
+    if not cli:
+        entry["error"] = "Antigravity CLI (agy) not found"
+        return entry
+
+    for name, token, unified in sign_ins:
+        entry["source"] = f"agy usage → {name} sign-in"
+        try:
+            result = agy_usage(cli, token, unified)
+        except subprocess.TimeoutExpired:
+            entry["error"] = "agy usage timed out"
+            return entry
+        if result.returncode != 0:
+            if "please sign in" in result.stderr.lower():
+                entry["error"] = "Google sign-in expired; sign in to Antigravity again"
+                continue  # only an expired sign-in moves on to the next one
+            if 'unexpected argument "usage"' in result.stderr:
+                entry["error"] = "update agy to 1.5.22 or newer"
+            else:
+                entry["error"] = f"agy usage failed (exit {result.returncode})"
+            return entry
+        try:
+            entry["windows"] = gemini_windows(json.loads(result.stdout))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            entry["error"] = "unexpected output from agy usage"
+            return entry
+        entry["error"] = "" if entry["windows"] else "agy returned no Gemini quota"
+        return entry
+    return entry
+
+
 # ----------------------------------------------------------------------------- main
 
-PRIMARY_WINDOW = {"codex": "primary", "opencode-go": "weekly"}
-FETCHERS = (fetch_codex, fetch_opencode_go, fetch_deepseek, fetch_hermes)
+PRIMARY_WINDOW = {"claude": "weekly", "codex": "primary", "opencode-go": "weekly", "google": "weekly"}
+FETCHERS = (fetch_claude, fetch_codex, fetch_opencode_go, fetch_google, fetch_deepseek, fetch_hermes)
 
 
 def main() -> int:

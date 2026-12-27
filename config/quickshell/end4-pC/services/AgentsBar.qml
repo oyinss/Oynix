@@ -34,8 +34,10 @@ Singleton {
         ? `${displayPercent}%`
         : (root.providerPrimaryTexts[root.selectedProvider] ?? "--")
     readonly property var providerAssets: ({
+        "claude": "claude.svg",
         "codex": "codex.svg",
         "opencode-go": "opencodego.svg",
+        "google": "gemini.svg",
         "deepseek": "deepseek.svg",
         "hermes": "hermes.png"
     })
@@ -58,8 +60,10 @@ Singleton {
 
     function providerLabel(id) {
         switch (id) {
+        case "claude": return "Claude"
         case "codex": return "Codex"
         case "opencode-go": return "OpenCode Go"
+        case "google": return "Gemini"
         case "deepseek": return "DeepSeek"
         case "hermes": return "Hermes"
         default: return id
@@ -67,6 +71,21 @@ Singleton {
     }
 
     function resetLabel(window) {
+        // Prefer the relative form ("resets in 5d") for every provider, the way
+        // the OpenCode Go rows already read. Codex windows always carry an
+        // absolute resets_at, so checking that first made them date-formatted
+        // while the other tabs showed relative times. ai-usage supplies
+        // resets_in for Codex too, derived from the same timestamp.
+        const seconds = Number(window.resets_in)
+        if (seconds > 0) {
+            if (seconds >= 86400) {
+                const hours = Math.floor(seconds / 3600)
+                return `resets in ${Math.floor(hours / 24)}d ${hours % 24}h`
+            }
+            if (seconds >= 3600)
+                return `resets in ${Math.ceil(seconds / 3600)}h`
+            return `resets in ${Math.max(1, Math.ceil(seconds / 60))}m`
+        }
         if (window.resets_at) {
             return new Date(Number(window.resets_at) * 1000).toLocaleString([], {
                 month: "short",
@@ -74,12 +93,6 @@ Singleton {
                 hour: "numeric",
                 minute: "2-digit"
             })
-        }
-        if (window.resets_in) {
-            const seconds = Number(window.resets_in)
-            if (seconds >= 86400)
-                return `resets in ${Math.ceil(seconds / 86400)}d`
-            return `resets in ${Math.ceil(seconds / 3600)}h`
         }
         return "Reset time unavailable"
     }
