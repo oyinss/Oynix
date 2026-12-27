@@ -3,8 +3,12 @@ theme = tokyonight_night
 # Middle-click pastes the system clipboard (not just primary selection),
 # so text copied with Ctrl+Shift+C / Ctrl+C can be pasted with middle click.
 copy-on-select = clipboard
+middle-click-action = clipboard-paste
 
 font-family = "Hack Nerd Font"
+
+# Hack draws the p10k prompt arrow U+279C thin (->); force the heavy glyph.
+font-codepoint-map = U+279C=Noto Sans Symbols 2
 
 # Match kitty (kitty.conf: font_size 11.0)
 font-size = 11

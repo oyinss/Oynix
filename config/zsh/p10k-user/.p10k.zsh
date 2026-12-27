@@ -35,10 +35,20 @@
     os_icon                 # os identifier
     dir                     # current directory
     vcs                     # git status
+    time                    # current time (on the left, after git info)
+    command_execution_time  # duration of the last command
+    status                  # exit code of the last command
     # =========================[ Line #2 ]=========================
     newline                 # \n
     prompt_char             # prompt symbol
   )
+
+  # Inside tmux keep the prompt to a single line: current directory followed
+  # by an arrow (dir -> command). The os icon, git status, and second prompt
+  # line are dropped there; plain terminals keep the full prompt above.
+  if [[ -n "${TMUX:-}" ]]; then
+    POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(dir prompt_char)
+  fi
 
   # The list of segments shown on the right. Fill it with less important segments.
   # Right prompt on the last prompt line (where you are typing your commands) gets
@@ -46,8 +56,6 @@
   # last prompt line gets hidden if it would overlap with left prompt.
   typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(
     # =========================[ Line #1 ]=========================
-    status                  # exit code of the last command
-    command_execution_time  # duration of the last command
     background_jobs         # presence of background jobs
     direnv                  # direnv status (https://direnv.net/)
     asdf                    # asdf version manager (https://github.com/asdf-vm/asdf)
@@ -107,7 +115,6 @@
     taskwarrior             # taskwarrior task count (https://taskwarrior.org/)
     per_directory_history   # Oh My Zsh per-directory-history local/global indicator
     # cpu_arch              # CPU architecture
-    time                    # current time
     # =========================[ Line #2 ]=========================
     newline
     # ip                    # ip address and bandwidth usage for a specified network interface
@@ -117,6 +124,13 @@
     # wifi                  # wifi speed
     # example               # example user-defined segment (see prompt_example function below)
   )
+
+  # Inside tmux the status bar already shows the clock at the top right, so
+  # drop the p10k `time` segment (07:51:43) there to avoid showing two clocks.
+  # Plain terminals keep it.
+  if [[ -n "${TMUX:-}" ]]; then
+    POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(${POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS:#time})
+  fi
 
   # Defines character set used by powerlevel10k. It's best to let `p10k configure` set it for you.
   typeset -g POWERLEVEL9K_MODE=nerdfont-v3
@@ -193,8 +207,8 @@
   # OS identifier color.
   typeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=232
   typeset -g POWERLEVEL9K_OS_ICON_BACKGROUND=7
-  # Custom icon.
-  # typeset -g POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION='⭐'
+  # Custom icon: show the Arch icon plus the username, like ai-dev/ai-bot.
+  typeset -g POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION=' %n'
 
   ################################[ prompt_char: prompt symbol ]################################
   # Transparent background.
@@ -204,9 +218,9 @@
   # Red prompt symbol if the last command failed.
   typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=196
   # Default prompt symbol.
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIINS_CONTENT_EXPANSION='❯'
+  typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIINS_CONTENT_EXPANSION='➜'
   # Prompt symbol in command vi mode.
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VICMD_CONTENT_EXPANSION='❮'
+  typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VICMD_CONTENT_EXPANSION='➜'
   # Prompt symbol in visual vi mode.
   typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIVIS_CONTENT_EXPANSION='V'
   # Prompt symbol in overwrite vi mode.
@@ -218,12 +232,19 @@
   typeset -g POWERLEVEL9K_PROMPT_CHAR_LEFT_PROMPT_FIRST_SEGMENT_START_SYMBOL=
   # No surrounding whitespace.
   typeset -g POWERLEVEL9K_PROMPT_CHAR_LEFT_{LEFT,RIGHT}_WHITESPACE=
+  # Inside tmux the prompt character is the arrow after the directory
+  # (dir ➜ command); plain terminals keep the ➜ on its own line.
+  if [[ -n "${TMUX:-}" ]]; then
+    typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_{VIINS,VICMD}_CONTENT_EXPANSION=' ➜'
+    typeset -g POWERLEVEL9K_PROMPT_CHAR_RIGHT_WHITESPACE=' '
+  fi
 
   ##################################[ dir: current directory ]##################################
   # Current directory background color.
-  typeset -g POWERLEVEL9K_DIR_BACKGROUND=4
-  # Default current directory foreground color.
-  typeset -g POWERLEVEL9K_DIR_FOREGROUND=254
+  # Match the tmux Tokyo Night status pill (green #9ece6a text on #2A2F41)
+  # so the shell prompt and the tmux bar read as one theme.
+  typeset -g POWERLEVEL9K_DIR_BACKGROUND='#2A2F41'
+  typeset -g POWERLEVEL9K_DIR_FOREGROUND='#9ECE6A'
   # If directory is too long, shorten some of its segments to the shortest possible unique
   # prefix. The shortened directory can be tab-completed to the original.
   typeset -g POWERLEVEL9K_SHORTEN_STRATEGY=truncate_to_unique
