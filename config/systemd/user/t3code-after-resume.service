@@ -1,0 +1,13 @@
+[Unit]
+Description=Restart T3 Code after resume (Chromium input wedge workaround)
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStopSec=30
+ExecStart=/bin/true
+ExecStopPost=%h/.local/bin/t3code-after-resume
+
+[Install]
+WantedBy=sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$HOME/Oynix/.local-builds"
+cd "$HOME/Apex/oyins"
+[[ $(pwd -P) == "$root/oyins" && $(git branch --show-current) == personal ]] || { echo 'Expected the personal checkout.' >&2; exit 1; }
+exec 9>"$root/update.lock"
+flock -n 9 || { echo 'Update already running.' >&2; exit 1; }
+[[ -z $(git status --porcelain) ]] || { echo 'Commit or stash your local changes first.' >&2; exit 1; }
+case ${1:-} in
+  '') git fetch upstream main
+      git merge --no-edit upstream/main || { echo 'Merge stopped. Resolve conflicts or run git merge --abort.' >&2; exit 1; };;
+  --local) ;;
+  *) echo 'Usage: t3update [--local]' >&2; exit 2;;
+esac
+export PATH="$root/toolchain/node_modules/.bin:$HOME/.cargo/bin:$PATH"
+version=$(node -p 'require("./package.json").packageManager.split("@")[1].split("+")[0]')
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+if [[ $(pnpm --version 2>/dev/null || true) != "$version" ]]; then
+  npm install --prefix "$root/toolchain" --no-fund --no-audit "pnpm@$version"
+fi
+pnpm install --frozen-lockfile
+node_modules/.bin/vp test run apps/web/src/terminal/ghostty/surface.test.ts
+out=$(mktemp -d "$root/build-XXXXXXXX")
+export T3_PERSONAL_GLIBC_CEILING="$(getconf GNU_LIBC_VERSION | cut -d" " -f2)"
+export PATH="$PWD/node_modules/.bin:$root/toolchain/node_modules/@pnpm/exe.linux-x64:$PATH"
+node scripts/build-desktop-artifact.ts --platform linux --target deb --arch x64 --output-dir "$out" --verbose
+packages=("$out"/*.deb)
+[[ ${#packages[@]} == 1 && -s ${packages[0]} ]]
+mkdir "$out/unpacked"
+bsdtar -xOf "${packages[0]}" 'data.tar.*' | bsdtar -xf - -C "$out/unpacked" './opt'
+apps=("$out"/unpacked/opt/*/t3code)
+[[ ${#apps[@]} == 1 && -x ${apps[0]} && -s ${apps[0]%/*}/resources/app.asar ]]
+git rev-parse HEAD > "$out/revision"
+if [[ -L $root/current ]]; then
+  ln -sfn "$(readlink "$root/current")" "$root/previous"
+fi
+ln -s "${apps[0]}" "$out/link"
+mv -Tf "$out/link" "$root/current"
+echo 'Build installed. Launch Oyins after quitting your previous instance.'
+
+if [[ ${1:-} != --local ]]; then
+  backup_url=$(git config --local --get t3.backupUrl || true)
+  if [[ -z $backup_url || $(git remote get-url --push --all origin) != "$backup_url" ]]; then
+    echo 'Backup skipped. Check origin and the local t3.backupUrl setting.' >&2
+    exit 1
+  fi
+  if ! git push --no-follow-tags origin refs/heads/personal:refs/heads/personal; then
+    echo 'Build installed, but backup failed. Retry with git push origin personal.' >&2
+    exit 1
+  fi
+fi

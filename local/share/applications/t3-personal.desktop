@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Oyins
+Comment=Local build with system clipboard middle-click paste
+Exec=sh -c "exec \\$HOME/.local/bin/t3personal"
+Icon=oyins-personal
+StartupWMClass=com.oyinss.Oyins
+Terminal=false
+Categories=Development;

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Restart T3 Code after resume from suspend/hibernate.
+#
+# Why: on this machine T3 Code's renderer silently stops accepting input after
+# every resume (window visible, clicks and keyboard do nothing, close button
+# included) until the app is quit with Super+Q and reopened. No crash is logged.
+# The XWayland launch mode (--ozone-platform=x11, kept in the desktop entry and
+# tray launcher) did not prevent it: the instance frozen on 2026-12-05 had both
+# flags. Restarting the app is the reliable recovery, and T3 restores its
+# threads from its own database on startup, so this automates the manual
+# quit-and-reopen instead of changing any behaviour otherwise.
+#
+# Only acts when T3 Code was running at resume time and a graphical session is
+# present, so it stays out of the way on logout/shutdown and on resumes where
+# the app was already closed.
+
+sleep 3
+
+# No compositor means no graphical session to relaunch into (shutdown/logout).
+pgrep -x Hyprland >/dev/null 2>&1 || exit 0
+
+# Nothing to restart if the app was not running.
+pgrep -x t3code >/dev/null 2>&1 || exit 0
+
+# Reuse the session environment the compositor runs with.
+hp=$(pgrep -x Hyprland | head -1)
+if [ -n "$hp" ] && [ -r "/proc/$hp/environ" ]; then
+    eval "$(tr '\0' '\n' < "/proc/$hp/environ" 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|DISPLAY|XDG_RUNTIME_DIR)=' | sed 's/^/export /')"
+fi
+
+pkill -x t3code 2>/dev/null
+i=0
+while [ $i -lt 10 ]; do
+    pgrep -x t3code >/dev/null 2>&1 || break
+    sleep 1
+    i=$((i + 1))
+done
+pgrep -x t3code >/dev/null 2>&1 && pkill -9 -x t3code 2>/dev/null
+sleep 1
+
+# Launch through the desktop entry so the established flags
+# (--disable-gpu --ozone-platform=x11) are honoured. systemd-run puts the new
+# instance in its own unit so it survives this oneshot's cgroup being cleaned up.
+if command -v gtk-launch >/dev/null 2>&1; then
+    systemd-run --user --collect --unit=t3code-relaunch gtk-launch t3code >/dev/null 2>&1 \
+        || setsid nohup gtk-launch t3code >/dev/null 2>&1 &
+fi
+exit 0
