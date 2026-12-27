@@ -1,0 +1,20 @@
+#!/bin/sh
+# Protect the shared checkouts, linked worktrees and other clones of these remotes.
+set -eu
+[ "$(id -un)" = ai-dev ] || exit 0
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+case "$common" in
+  /srv/Apex/primordial/pisol/.git|/srv/Apex/primordial/crestcredit/.git|/srv/Apex/primordial/pisol-app/.git) ;;
+  *)
+    remote=$(printf '%s' "${2%/}" | tr '[:upper:]' '[:lower:]')
+    case "${remote%.git}" in
+      *:oyinss/pisol|*/oyinss/pisol|*:oyinss/crestcredit|*/oyinss/crestcredit|*:oyinss/pisol-app|*/oyinss/pisol-app) ;;
+      *) exit 0 ;;
+    esac ;;
+esac
+while read -r local_ref local_oid remote_ref remote_oid; do
+  if [ "$remote_ref" = refs/heads/main ]; then
+    echo 'Blocked for ai-dev. Push a feature branch and open a pull request for main.' >&2
+    exit 1
+  fi
+done
