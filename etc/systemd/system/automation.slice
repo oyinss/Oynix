@@ -1,0 +1,7 @@
+[Unit]
+Description=Resource limits for isolated AI automation
+
+[Slice]
+MemoryHigh=2G
+MemoryMax=4G
+CPUWeight=50

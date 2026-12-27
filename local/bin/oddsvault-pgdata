@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+set -euo pipefail
+db=/srv/Apex/oddsVault/.local/pgdata
+[[ $(realpath -e "$db") == "$db" && -O $db && -f $db/PG_VERSION && ! -L $db/PG_VERSION ]] || exit 1
+cd "$db"
+# Avoid scanning a live cluster unless sharing was reapplied to its root.
+if [[ ${1:-} != --repair && $(stat -c %a .) == 700 && -z $(getfacl -cps .) ]]; then
+    exit 0
+fi
+# Restrict access first. Never follow links or descend into mounted storage.
+chmod 700 .
+setfacl -bk .
+find . -xdev -ignore_readdir_race -uid "$UID" -type d -exec setfacl -bk -- {} + -exec chmod 700 -- {} +
+find . -xdev -ignore_readdir_race -uid "$UID" -type f -links 1 -exec setfacl -b -- {} + -exec chmod 600 -- {} +

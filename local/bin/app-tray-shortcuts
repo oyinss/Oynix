@@ -51,6 +51,15 @@ APPS = [
         "launch": ["/usr/bin/zcode"],
         "quit": ["/opt/ZCode/zcode"],
     },
+    {
+        "id": "opencode-tray",
+        "name": "OpenCode Desktop",
+        "icon": "ai.opencode.desktop",
+        # Electron app served by /usr/bin/opencode-desktop; its process tree
+        # carries this asar path, which is what the running check matches.
+        "launch": ["/usr/bin/opencode-desktop"],
+        "quit": ["/usr/lib/opencode-desktop/app.asar", "opencode-desktop"],
+    },
 ]
 
 

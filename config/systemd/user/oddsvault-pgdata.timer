@@ -1,0 +1,10 @@
+[Unit]
+Description=Check OddsVault PostgreSQL permissions after shared workspace updates
+
+[Timer]
+OnStartupSec=5s
+OnUnitActiveSec=30s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

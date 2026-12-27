@@ -37,11 +37,11 @@ case "$action" in
         ;;
     suspend)
         log "suspend"
-        exec /usr/bin/bash -c '/usr/bin/systemctl suspend || /usr/bin/loginctl suspend'
+        exec /usr/bin/bash -c '/usr/bin/systemctl suspend -i --no-block || /usr/bin/loginctl suspend'
         ;;
     hibernate)
         log "hibernate"
-        exec /usr/bin/bash -c '/usr/bin/systemctl hibernate || /usr/bin/loginctl hibernate'
+        exec /usr/bin/bash -c '/usr/bin/systemctl hibernate -i --no-block'
         ;;
     logout)
         # Graceful compositor exit; the session ends and the greeter/autologin takes over.
@@ -57,15 +57,15 @@ case "$action" in
         ;;
     shutdown)
         log "poweroff"
-        exec /usr/bin/bash -c '/usr/bin/systemctl poweroff || /usr/bin/loginctl poweroff'
+        exec /usr/bin/bash -c '/usr/bin/systemctl poweroff -i --no-block || /usr/bin/loginctl poweroff'
         ;;
     reboot)
         log "reboot"
-        exec /usr/bin/bash -c '/usr/bin/systemctl reboot || /usr/bin/loginctl reboot'
+        exec /usr/bin/bash -c '/usr/bin/systemctl reboot -i --no-block || /usr/bin/loginctl reboot'
         ;;
     firmware)
         log "firmware"
-        exec /usr/bin/bash -c '/usr/bin/systemctl reboot --firmware-setup || /usr/bin/loginctl reboot --firmware-setup'
+        exec /usr/bin/bash -c '/usr/bin/systemctl reboot --firmware-setup -i --no-block || /usr/bin/loginctl reboot --firmware-setup'
         ;;
     task-manager)
         # A TUI started without a terminal dies immediately, so give it one.

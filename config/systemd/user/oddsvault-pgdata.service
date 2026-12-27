@@ -1,0 +1,8 @@
+[Unit]
+Description=Keep OddsVault PostgreSQL storage private
+Before=oddsvault.service
+ConditionPathExists=/srv/Apex/oddsVault/.local/pgdata/PG_VERSION
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/Oynix/local/bin/oddsvault-pgdata
