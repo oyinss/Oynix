@@ -1,0 +1,13 @@
+# Started without DISPLAY: when Xwayland is dead its X11 socket still accepts nobody,
+# and OpenBot freezes on it before showing a window. It runs natively on Wayland.
+[Desktop Entry]
+Type=Application
+Name=OpenBot
+Comment=A local-first multi-agent desktop workspace.
+Exec=env -u DISPLAY /opt/openbot/openbot %U
+Icon=openbot
+Terminal=false
+StartupNotify=true
+Categories=Development;
+StartupWMClass=openbot
+MimeType=x-scheme-handler/openbot;
