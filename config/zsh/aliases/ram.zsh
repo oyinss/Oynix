@@ -27,7 +27,7 @@ _ram_classify() {
     print -r -- "Hermes Desktop"; return
   fi
   if [[ "$args" == *"opencode"* || "$args" == *"ai.opencode.desktop"* ]]; then
-    print -r -- "OpenCode Desktop"; return
+    print -r -- "OpenCode"; return
   fi
   if [[ "$args" == *"codex-desktop"* ]]; then
     print -r -- "Codex Desktop"; return
