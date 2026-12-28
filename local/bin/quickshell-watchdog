@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Bring the Quickshell bar back when it dies.
+#
+# An NVIDIA flip timeout or monitor dropout can cut every client off from the
+# compositor. Walker and the tray have systemd units that restart them; the bar
+# is started by Hyprland directly, so nothing did. This only watches: login and
+# Ctrl+Super+R keep starting the bar themselves, and the grace period plus
+# --no-duplicate stop a second bar from appearing during a reload.
+#
+# Started from config/hypr/custom/execs.lua. To keep the bar closed on purpose:
+#   pkill -f quickshell-watchdog
+set -u
+config=${qsConfig:-end4-pC}
+pattern="^([^ ]*/)?(qs|quickshell) (-n )?-c $config\$"
+poll=2 grace=4 fails=0 started=0
+
+exec 9>"$XDG_RUNTIME_DIR/quickshell-watchdog.lock"
+flock -w 20 9 || exit 0
+
+running() { pgrep -u "$UID" -f -- "$pattern" >/dev/null; }
+
+sleep 10 9>&-   # let the login start happen first
+while :; do
+    if running; then sleep "$poll" 9>&-; continue; fi
+    sleep "$grace" 9>&-
+    running && continue
+    # Compositor gone means logout, not a crash.
+    timeout 5 hyprctl version >/dev/null 2>&1 9>&- || exit 0
+
+    # Back off if the bar keeps dying soon after each start.
+    if (( SECONDS - started < 60 )); then fails=$((fails + 1)); else fails=0; fi
+    if (( fails >= 3 )); then
+        logger -t quickshell-watchdog "bar keeps dying, waiting 60s"
+        sleep 60 9>&-
+        running && continue
+    fi
+    started=$SECONDS
+    logger -t quickshell-watchdog "bar is down, starting $config"
+    setsid qs -n -c "$config" >/dev/null 2>&1 9>&- &
+    sleep "$poll" 9>&-
+done

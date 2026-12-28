@@ -17,4 +17,7 @@ hl.on("hyprland.start", function ()
     -- the live session rather than silently exiting without a display.
     -- Walker is bound to Elephant, so restart both together.
     hl.exec_cmd("sleep 2 && systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user restart elephant.service walker.service")
+
+    -- Restart the bar if it crashes, e.g. when the display connection drops.
+    hl.exec_cmd("$HOME/.local/bin/quickshell-watchdog")
 end)
