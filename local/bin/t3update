@@ -2,7 +2,7 @@
 set -euo pipefail
 root="$HOME/Oynix/.local-builds"
 cd "$HOME/Apex/oyins"
-[[ $(pwd -P) == "$root/oyins" && $(git branch --show-current) == personal ]] || { echo 'Expected the personal checkout.' >&2; exit 1; }
+[[ $(pwd -P) == "$(realpath "$HOME/Apex")/oyins" && $(git branch --show-current) == personal ]] || { echo 'Expected the personal checkout.' >&2; exit 1; }
 exec 9>"$root/update.lock"
 flock -n 9 || { echo 'Update already running.' >&2; exit 1; }
 [[ -z $(git status --porcelain) ]] || { echo 'Commit or stash your local changes first.' >&2; exit 1; }

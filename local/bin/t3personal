@@ -17,7 +17,7 @@ check_for_updates() {
   exec 8>"$HOME/Oynix/.local-builds/auto-update.lock"
   flock -n 8 || return 0
   export GIT_TERMINAL_PROMPT=0 GIT_MERGE_AUTOEDIT=no
-  cd "$HOME/Oynix/.local-builds/oyins" || return 0
+  cd "$HOME/Apex/oyins" || return 0
   installed=$(cat "${binary%/unpacked/*}/revision") || return 0
   git cat-file -e "$installed^{commit}" || return 0
   remote=$(GIT_TERMINAL_PROMPT=0 timeout -k 2s 60s git ls-remote --exit-code upstream refs/heads/main) || return 0
