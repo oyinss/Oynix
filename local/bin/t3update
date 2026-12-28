@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$HOME/Oynix/.local-builds"
+# Keeps the newest three builds, plus any that is installed, the rollback, or still running.
+prune_builds() {
+  local build builds used
+  used=$(readlink "$root/current" "$root/previous"; readlink /proc/[0-9]*/exe /proc/[0-9]*/cwd 2>/dev/null || true)
+  # Without the installed build in the list, nothing below can be trusted.
+  [[ $used == *"$root/build-"* ]] || return 1
+  builds=$(find "$root" -maxdepth 1 -type d -name 'build-????????' -printf '%T@ %p\n' | sort -rn | tail -n +4 | cut -d' ' -f2-)
+  while IFS= read -r build; do
+    [[ $build == "$root"/build-* && $used/ != *"$build/"* ]] || continue
+    rm -rf -- "$build"
+  done <<< "$builds"
+}
 cd "$HOME/Apex/oyins"
 [[ $(pwd -P) == "$(realpath "$HOME/Apex")/oyins" && $(git branch --show-current) == personal ]] || { echo 'Expected the personal checkout.' >&2; exit 1; }
 exec 9>"$root/update.lock"
@@ -36,6 +48,7 @@ if [[ -L $root/current ]]; then
 fi
 ln -s "${apps[0]}" "$out/link"
 mv -Tf "$out/link" "$root/current"
+prune_builds || echo 'Could not remove some old builds.' >&2
 echo 'Build installed. Launch Oyins after quitting your previous instance.'
 
 if [[ ${1:-} != --local ]]; then

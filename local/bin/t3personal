@@ -10,30 +10,4 @@ export T3CODE_DISABLE_AUTO_UPDATE=true
 export OYINS_PERSONAL=1
 unset T3CODE_HOME
 binary=$(readlink -f "$binary")
-check_for_updates() {
-  local installed remote latest log
-  umask 077
-  log="$HOME/Oynix/.local-builds/auto-update.log"
-  exec 8>"$HOME/Oynix/.local-builds/auto-update.lock"
-  flock -n 8 || return 0
-  export GIT_TERMINAL_PROMPT=0 GIT_MERGE_AUTOEDIT=no
-  cd "$HOME/Apex/oyins" || return 0
-  installed=$(cat "${binary%/unpacked/*}/revision") || return 0
-  git cat-file -e "$installed^{commit}" || return 0
-  remote=$(GIT_TERMINAL_PROMPT=0 timeout -k 2s 60s git ls-remote --exit-code upstream refs/heads/main) || return 0
-  latest=${remote%%[[:space:]]*}
-  [[ $latest =~ ^[0-9a-f]{40}$ ]] || return 0
-  if ! git cat-file -e "$latest^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$latest" "$installed"; then
-    notify-send -a 'Oyins' 'Updating Oyins' 'You can keep working while the update builds.' || true
-    if "$HOME/.local/bin/t3update" >"$log" 2>&1; then
-      notify-send -a 'Oyins' 'Update installed' 'Quit and reopen Oyins to use the new version.'
-    elif [[ $(readlink -f "$HOME/Oynix/.local-builds/current") != "$binary" ]]; then
-      notify-send -a 'Oyins' 'Update installed, backup failed' "Check $log before retrying the push."
-    else
-      notify-send -a 'Oyins' 'Update needs attention' "Your installed version is unchanged. Check $log."
-      return 1
-    fi
-  fi
-}
-check_for_updates </dev/null >/dev/null 2>&1 &
 exec "$binary" --class=com.oyinss.Oyins --disable-gpu "$@"
