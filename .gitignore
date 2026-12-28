@@ -21,3 +21,6 @@ id_*
 
 # Independent source checkouts and build artifacts
 /.local-builds/
+
+# Runtime PID file from the artisan serve helper
+.artisan_serve.pids
