@@ -13,6 +13,20 @@ prune_builds() {
     rm -rf -- "$build"
   done <<< "$builds"
 }
+# The checkout was clean before the merge, so undoing it loses nothing.
+# The update button shows only the last line.
+undo_merge() {
+  local files count
+  files=$(git diff --name-only --diff-filter=U)
+  if git rev-parse -q --verify MERGE_HEAD >/dev/null && ! git merge --abort; then
+    echo 'The update stopped halfway and could not be undone.' >&2; exit 1
+  fi
+  [[ -n $files ]] || { echo 'The update could not be merged. Nothing was changed.' >&2; exit 1; }
+  count=$(wc -l <<< "$files")
+  printf 'Clashing files:\n%s\n' "$files" >&2
+  echo "This update clashes with your changes in $count file(s). Nothing was changed. Ask your agent to merge it." >&2
+  exit 1
+}
 cd "$HOME/Apex/oyins"
 [[ $(pwd -P) == "$(realpath "$HOME/Apex")/oyins" && $(git branch --show-current) == personal ]] || { echo 'Expected the personal checkout.' >&2; exit 1; }
 exec 9>"$root/update.lock"
@@ -20,7 +34,7 @@ flock -n 9 || { echo 'Update already running.' >&2; exit 1; }
 [[ -z $(git status --porcelain) ]] || { echo 'Commit or stash your local changes first.' >&2; exit 1; }
 case ${1:-} in
   '') git fetch upstream main
-      git merge --no-edit upstream/main || { echo 'Merge stopped. Resolve conflicts or run git merge --abort.' >&2; exit 1; };;
+      git merge --no-edit upstream/main || undo_merge;;
   --local) ;;
   *) echo 'Usage: t3update [--local]' >&2; exit 2;;
 esac
