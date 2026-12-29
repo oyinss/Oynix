@@ -140,8 +140,20 @@ if [[ -o interactive ]]; then
     # Only repos p10k has already seen are worth a tick, so sitting in $HOME or /tmp stays silent.
     _p9k_vcs_status_for_dir || return 0
     # -t 0 makes the query async: the callback repaints the prompt, the line editor never blocks.
-    gitstatus_query_p9k_ -d $PWD -t 0 -c '_p9k_vcs_resume 1' POWERLEVEL9K 2>/dev/null
+    gitstatus_query_p9k_ -d $PWD -t 0 -c _p10k_git_refresh_done POWERLEVEL9K 2>/dev/null
     return 0
+  }
+
+  # _p9k_vcs_resume always repaints. Hold that back (reset state 1) and repaint only when the
+  # chip changed: a terminal that saves its output (Oyins) would otherwise record the same
+  # prompt every tick, push real output out of its history, and replay the lot on restart.
+  function _p10k_git_refresh_done() {
+    local _p10k_git_before=${_p9k__vcs-}
+    local -i _p10k_git_state=${__p9k_reset_state:-0}
+    __p9k_reset_state=1
+    _p9k_vcs_resume 1
+    __p9k_reset_state=$_p10k_git_state
+    [[ ${_p9k__vcs-} == $_p10k_git_before ]] || _p9k_reset_prompt
   }
 
   TMOUT=$P10K_GIT_REFRESH_INTERVAL
