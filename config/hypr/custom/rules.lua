@@ -9,9 +9,6 @@ hl.workspace_rule({ workspace = "special:special", gaps_out = 5 })
 -- apply and workspace 1 is created on the internal panel as before.
 hl.workspace_rule({ workspace = "1", monitor = "HDMI-A-1", default = true })
 
--- OpenBot opens on workspace 2 and stays there (no manual moves needed).
-hl.window_rule({ match = { class = "^(openbot)$" }, workspace = "2" })
-
 -- Links opened from other apps jump to the workspace Zen is on. The global
 -- misc.focus_on_activate is off (shellOverrides), so allow it for Zen only.
 hl.window_rule({ match = { class = "^(zen)$" }, focus_on_activate = true })
