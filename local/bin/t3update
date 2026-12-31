@@ -14,7 +14,8 @@ prune_builds() {
   done <<< "$builds"
 }
 # The checkout was clean before the merge, so undoing it loses nothing.
-# The update button shows only the last line.
+# The update button shows only the last line. Exit 3 (a clash) and 4 (failed feature checks), with
+# the NEEDS-AGENT lines, tell it to offer a chat that fixes the problem.
 undo_merge() {
   local files count
   files=$(git diff --name-only --diff-filter=U)
@@ -23,9 +24,9 @@ undo_merge() {
   fi
   [[ -n $files ]] || { echo 'The update could not be merged. Nothing was changed.' >&2; exit 1; }
   count=$(wc -l <<< "$files")
-  printf 'Clashing files:\n%s\n' "$files" >&2
+  sed 's/^/NEEDS-AGENT: /' <<< "$files" >&2
   echo "This update clashes with your changes in $count file(s). Nothing was changed. Ask your agent to merge it." >&2
-  exit 1
+  exit 3
 }
 cd "$HOME/Apex/oyins"
 [[ $(pwd -P) == "$(realpath "$HOME/Apex")/oyins" && $(git branch --show-current) == personal ]] || { echo 'Expected the personal checkout.' >&2; exit 1; }
@@ -45,8 +46,14 @@ if [[ $(pnpm --version 2>/dev/null || true) != "$version" ]]; then
   npm install --prefix "$root/toolchain" --no-fund --no-audit "pnpm@$version"
 fi
 pnpm install --frozen-lockfile
-node_modules/.bin/vp test run apps/web/src/terminal/ghostty/surface.test.ts
+node scripts/check-personal-features.ts || {
+  echo 'A check of your features failed after the update. Your app was not changed. Ask your agent to fix it.' >&2
+  exit 4
+}
 out=$(mktemp -d "$root/build-XXXXXXXX")
+# Packaging needs several GB, which /tmp keeps in memory. A failed build leaves nothing behind.
+export TMPDIR=$(mktemp -d "$root/tmp-XXXXXXXX")
+trap 'rm -rf -- "$TMPDIR"; rmdir -- "$out" 2>/dev/null || true' EXIT
 export T3_PERSONAL_GLIBC_CEILING="$(getconf GNU_LIBC_VERSION | cut -d" " -f2)"
 export PATH="$PWD/node_modules/.bin:$root/toolchain/node_modules/@pnpm/exe.linux-x64:$PATH"
 node scripts/build-desktop-artifact.ts --platform linux --target deb --arch x64 --output-dir "$out" --verbose
