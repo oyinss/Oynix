@@ -15,23 +15,34 @@ Output (stdout, exit 0 even when a provider fails):
      {"id": "codex", "label": "Codex", "icon": "smart_toy", "plan": "Pro Lite",
       "primary": 32.0, "warning": false,
       "windows": [{"id": "weekly", "label": "Weekly", "used_percent": 32.0,
-                   "resets_in": 548021, "resets_at": 1790191292}],
-      "error": ""}]}
+                   "resets_in": 548021, "resets_at": 1790191292,
+                   "kind": "weekly", "window_seconds": 604800, "observed_at": 1758100000}],
+      "error": "", "fetched_at": 1758100000,
+      "history": [[first_seen, last_seen, used_percent, resets_at], ...]}]}
+
+Each run also stores the weekly readings in $XDG_STATE_HOME/ai-usage/history.json
+(this user only, numbers and timestamps only) so the bar can plan the week. When a
+provider fails, "last_good" carries its previous reading. `ai-usage --cached`
+prints the stored readings without contacting any provider.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import pathlib
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 HOME = pathlib.Path.home()
 TIMEOUT = 12
@@ -204,6 +215,8 @@ def codex_notes(entry: dict) -> list[str]:
 
 
 def codex_window(percent, limit_window_seconds, resets_at, reset_after_seconds, window_id=None, label=None) -> dict:
+    if not resets_at and reset_after_seconds:
+        resets_at = time.time() + reset_after_seconds
     if reset_after_seconds is None and resets_at:
         reset_after_seconds = max(0, int(resets_at - time.time()))
     return {
@@ -212,6 +225,7 @@ def codex_window(percent, limit_window_seconds, resets_at, reset_after_seconds, 
         "used_percent": float(percent),
         "resets_in": int(reset_after_seconds or 0),
         "resets_at": int(resets_at) if resets_at else 0,
+        "window_seconds": int(limit_window_seconds or 0),
     }
 
 
@@ -320,6 +334,8 @@ def windows_from_rate_limits_object(obj: dict, sampled_at: float, now: float, fa
         if minutes and (now - sampled_at) > minutes * 60:
             continue  # the window already rolled over since this sample
         resets_at = data.get("resets_at") or 0
+        if resets_at and resets_at <= now:
+            continue  # that window has reset, so its percentage no longer applies
         windows.append(
             {
                 "id": f"{limit_id}-{lane}",
@@ -327,6 +343,7 @@ def windows_from_rate_limits_object(obj: dict, sampled_at: float, now: float, fa
                 "used_percent": float(data["used_percent"]),
                 "resets_in": int(max(0, resets_at - now)) if resets_at else 0,
                 "resets_at": int(resets_at),
+                "window_seconds": int(minutes * 60),
                 "age_seconds": int(now - sampled_at),
             }
         )
@@ -387,6 +404,7 @@ def codex_local_windows(now: float | None = None) -> list[dict]:
 # of every stored credential plus which one is active, so ask it first. This covers
 # both the opencode-go and the plain deepseek integrations.
 _OPENCODE_EXPORT: list | None = None
+_OPENCODE_LOCK = threading.Lock()
 _OPENCODE_ACTIVE: dict[str, dict] = {}
 
 
@@ -395,6 +413,12 @@ def opencode_cli_path() -> str:
 
 
 def opencode_credentials() -> list:
+    # Two providers ask for this at the same time; the CLI only needs to run once.
+    with _OPENCODE_LOCK:
+        return _opencode_export()
+
+
+def _opencode_export() -> list:
     global _OPENCODE_EXPORT
     if _OPENCODE_EXPORT is not None:
         return _OPENCODE_EXPORT
@@ -534,22 +558,18 @@ def fetch_opencode_go() -> dict:
         if percent is None:
             continue
         resets_at = window.get("resetsAt", window.get("resets_at"))
-        resets_in = 0
-        if isinstance(resets_at, str) and resets_at:
-            try:
-                cleaned = resets_at.replace("Z", "+00:00")
-                resets_in = int(max(0, __import__("datetime").datetime.fromisoformat(cleaned).timestamp() - time.time()))
-            except Exception:
-                resets_in = 0
-        elif isinstance(resets_at, (int, float)) and resets_at:
-            resets_in = int(max(0, resets_at / 1000 if resets_at > 1e12 else resets_at - time.time()))
+        if isinstance(resets_at, (int, float)) and resets_at:
+            resets_at = int(resets_at / 1000 if resets_at > 1e12 else resets_at)
+            resets_in = max(0, resets_at - int(time.time()))
+        else:
+            resets_in, resets_at = _parse_iso_reset(resets_at)
         entry["windows"].append(
             {
                 "id": window_id,
                 "label": label,
                 "used_percent": float(percent),
                 "resets_in": resets_in,
-                "resets_at": int(resets_at / 1000) if isinstance(resets_at, (int, float)) and resets_at > 1e12 else 0,
+                "resets_at": resets_at,
             }
         )
 
@@ -1037,38 +1057,151 @@ def fetch_google() -> dict:
     return entry
 
 
+# -------------------------------------------------------------------------- history
+
+STATE_DIR = pathlib.Path(os.environ.get("AI_USAGE_STATE_DIR")
+                         or pathlib.Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local" / "state") / "ai-usage")
+HISTORY_KEEP_SECONDS = 35 * 86400
+SAME_CYCLE_SECONDS = 3600  # providers move a reset time by a few seconds between calls
+KIND_SECONDS = {"session": 5 * 3600, "weekly": 7 * 86400}
+SECRET_PATTERN = re.compile(r"\b(?:sk|key|tok|eyJ)[-_A-Za-z0-9.*]{7,}[A-Za-z0-9*]|\b[A-Za-z0-9_-]{32,}")
+
+
+def window_kind(window: dict) -> str:
+    """Only the account-wide limits count; "Spark · Weekly" is one model's own limit."""
+    label = str(window.get("label", "")).strip().lower()
+    if window.get("id") in ("session", "rolling") or label == "session (5h)":
+        return "session"
+    return label if label in ("weekly", "monthly") else "other"
+
+
+def load_history(path: pathlib.Path) -> dict:
+    try:
+        data = json.loads(path.read_text())
+        if isinstance(data, dict) and isinstance(data.get("providers"), dict):
+            return data
+    except FileNotFoundError:
+        return {"version": 1, "providers": {}}
+    except ValueError:
+        pass
+    path.replace(path.with_suffix(".damaged"))  # keep it rather than overwrite it
+    return {"version": 1, "providers": {}}
+
+
+def save_history(path: pathlib.Path, data: dict) -> None:
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".history-")  # created 0600
+    try:
+        with os.fdopen(handle, "w") as stream:
+            json.dump(data, stream, separators=(",", ":"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    except BaseException:
+        pathlib.Path(name).unlink(missing_ok=True)
+        raise
+
+
+def record_reading(rows: list, observed_at: int, used: float, resets_at: int) -> None:
+    """Append [first_seen, last_seen, used, resets_at]; an unchanged reading extends the last row."""
+    if resets_at <= observed_at:
+        return
+    if rows:
+        last = rows[-1]
+        if observed_at <= last[1]:
+            return
+        # An unused window can slide forward until its first use; that is not a new cycle.
+        same_cycle = abs(resets_at - last[3]) < SAME_CYCLE_SECONDS or used == last[2] == 0
+        if same_cycle and used == last[2]:
+            last[1], last[3] = observed_at, resets_at
+            return
+    rows.append([observed_at, observed_at, used, resets_at])
+
+
+def update_history(history: dict, providers: list[dict], now: int) -> None:
+    for entry in providers:
+        stored = history["providers"].setdefault(entry["id"], {})
+        rows = stored.setdefault("weekly", [])
+        if entry["error"]:
+            if stored.get("last"):
+                entry["last_good"] = stored["last"]
+        else:
+            entry["fetched_at"] = now
+            stored["last"] = {key: entry.get(key) for key in ("plan", "windows", "extras", "primary", "primary_text")}
+            stored["last"]["fetched_at"] = now
+            weekly = next((w for w in entry["windows"] if w["kind"] == "weekly"), None)
+            if weekly:
+                record_reading(rows, weekly["observed_at"], weekly["used_percent"], weekly.get("resets_at") or 0)
+        rows[:] = [row for row in rows if row[1] >= now - HISTORY_KEEP_SECONDS]
+        entry["history"] = rows
+
+
+def with_history(providers: list[dict], now: int) -> None:
+    """Never let a disk problem hide the live numbers."""
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path = STATE_DIR / "history.json"
+        with (STATE_DIR / "lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            history = load_history(path)
+            update_history(history, providers, now)
+            save_history(path, history)
+    except OSError as error:
+        print(f"ai-usage: history not saved ({type(error).__name__})", file=sys.stderr)
+
+
+def cached_providers() -> list[dict]:
+    try:
+        stored = json.loads((STATE_DIR / "history.json").read_text())["providers"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [
+        {"id": provider_id, "error": "", "source": "", **item["last"], "history": item.get("weekly", [])}
+        for provider_id, item in stored.items() if item.get("last")
+    ]
+
+
 # ----------------------------------------------------------------------------- main
 
 PRIMARY_WINDOW = {"claude": "weekly", "codex": "primary", "opencode-go": "weekly", "google": "weekly"}
 FETCHERS = (fetch_claude, fetch_codex, fetch_opencode_go, fetch_google, fetch_deepseek, fetch_hermes)
 
 
+def fetch_safely(fetcher) -> dict:
+    try:
+        return fetcher()
+    except Exception as error:  # never let one provider break the snapshot
+        name = fetcher.__name__.replace("fetch_", "").replace("_", "-")
+        return {
+            "id": name, "label": name, "icon": "smart_toy", "plan": "", "primary": None,
+            "warning": False, "windows": [], "extras": [], "notes": [],
+            "error": f"{type(error).__name__}: {error}",
+        }
+
+
 def main() -> int:
-    providers: list[dict] = []
-    for fetcher in FETCHERS:
-        try:
-            entry = fetcher()
-        except Exception as error:  # never let one provider break the snapshot
-            entry = {
-                "id": fetcher.__name__.replace("fetch_", "").replace("_", "-"),
-                "label": fetcher.__name__,
-                "icon": "smart_toy",
-                "plan": "",
-                "primary": None,
-                "warning": False,
-                "windows": [],
-                "extras": [],
-                "notes": [],
-                "error": f"{type(error).__name__}: {error}",
-            }
+    if "--cached" in sys.argv[1:]:
+        providers = cached_providers()
+        updated = max((p["fetched_at"] for p in providers), default=0)
+        print(json.dumps({"updated": updated, "cached": True, "providers": providers}, separators=(",", ":")))
+        return 0
+
+    with ThreadPoolExecutor(len(FETCHERS)) as pool:
+        providers = list(pool.map(fetch_safely, FETCHERS))
+    for entry in providers:
         preferred = PRIMARY_WINDOW.get(entry["id"])
         chosen = next((w for w in entry["windows"] if w["id"] == preferred), None)
         chosen = chosen or (entry["windows"][0] if entry["windows"] else None)
         entry["primary"] = chosen["used_percent"] if chosen else None
         entry["primary_label"] = chosen["label"] if chosen else ""
         entry["warning"] = any(w["used_percent"] >= 80 for w in entry["windows"])
-        providers.append(entry)
+        entry["error"] = SECRET_PATTERN.sub("[hidden]", entry["error"])
+        now = int(time.time())
+        for window in entry["windows"]:
+            window["kind"] = window_kind(window)
+            window["window_seconds"] = window.get("window_seconds") or KIND_SECONDS.get(window["kind"], 0)
+            window["observed_at"] = now - window.get("age_seconds", 0)
 
+    with_history(providers, int(time.time()))
     json.dump({"updated": int(time.time()), "providers": providers}, sys.stdout, separators=(",", ":"))
     sys.stdout.write("\n")
     return 0

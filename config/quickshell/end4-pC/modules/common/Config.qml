@@ -859,6 +859,13 @@ Singleton {
                 property string distroIcon: "google-gemini-symbolic"
                 property bool colorizeIcon: true
                 property string agentsBarProvider: "opencode-go"
+                property JsonObject quotaPlanner: JsonObject {
+                    property var reserves: ({}) // Emergency reserve per provider id, in % of the week
+                    property real nearThreshold: 3 // Points over the planned pace before amber
+                    property real overThreshold: 10 // Points over the planned pace before red
+                    property int refreshMinutes: 5
+                    property bool showDetails: false
+                }
             }
 
             property JsonObject screenRecord: JsonObject {

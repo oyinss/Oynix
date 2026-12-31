@@ -5,12 +5,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.modules.common
+import "agentsbar/planner.js" as Planner
 
 /**
  * AgentsBar's provider usage service.
  *
  * The data source is the repository-owned ~/.local/bin/ai-usage helper. It calls
- * provider APIs directly and never depends on the codexbar package.
+ * provider APIs directly and never depends on the codexbar package. The helper also
+ * keeps the local usage history; agentsbar/planner.js turns both into a weekly plan.
  */
 Singleton {
     id: root
@@ -27,9 +29,23 @@ Singleton {
     property var providerSources: ({})
     property list<var> providerRows: []
     property double lastUpdated: 0
+    property var providerData: ({}) // Provider id -> the helper's latest entry
+    property double now: Date.now() / 1000
+    property double lastAttempt: 0
+
+    readonly property var planner: Config.options.custom.quotaPlanner
+    readonly property int refreshSeconds: Math.max(2, root.planner.refreshMinutes) * 60
+    readonly property var plans: {
+        const result = {}
+        for (const id in root.providerData)
+            result[id] = root.buildPlan(id)
+        return result
+    }
+    readonly property var selectedPlan: root.plans[root.selectedProvider] ?? null
 
     readonly property int displayPercent: Number(root.providerPrimaries[root.selectedProvider] ?? -1)
-    readonly property bool warning: displayPercent >= 80
+    readonly property string status: root.selectedPlan?.available ? root.selectedPlan.status
+        : (displayPercent >= 100 ? "exhausted" : (displayPercent >= 80 ? "near" : "ok"))
     readonly property string displayText: displayPercent >= 0
         ? `${displayPercent}%`
         : (root.providerPrimaryTexts[root.selectedProvider] ?? "--")
@@ -43,19 +59,94 @@ Singleton {
     })
     readonly property string selectedAsset: root.providerAssets[root.selectedProvider] ?? "opencodego.svg"
 
-    function updatedDescription() {
-        if (root.loading)
-            return "Refreshing…"
-        if (root.lastUpdated <= 0)
-            return "Not updated yet"
-        const seconds = Math.max(0, Math.floor(Date.now() / 1000 - root.lastUpdated))
-        if (seconds < 60)
-            return "Updated just now"
-        if (seconds < 3600)
-            return `Updated ${Math.floor(seconds / 60)}m ago`
-        if (seconds < 86400)
-            return `Updated ${Math.floor(seconds / 3600)}h ago`
-        return `Updated ${Math.floor(seconds / 86400)}d ago`
+    function statusColor(status) {
+        const dark = Appearance.m3colors.darkmode
+        switch (status) {
+        case "ok": return dark ? "#86CFA0" : "#2F7D4C"
+        case "near": return dark ? "#E9BC6B" : "#8F6100"
+        case "over":
+        case "exhausted": return dark ? "#F2918A" : "#B3362D"
+        default: return Appearance.colors.colSubtext
+        }
+    }
+
+    function reserveFor(id) {
+        return Number((root.planner.reserves ?? {})[id] ?? 0)
+    }
+
+    function setReserve(id, percent) {
+        const next = Object.assign({}, root.planner.reserves ?? {})
+        next[id] = Math.max(0, Math.min(90, Math.round(percent)))
+        root.planner.reserves = next
+    }
+
+    // Windows of one kind, never one whose reset time has already passed.
+    function windowsFor(id) {
+        return (root.providerData[id]?.windows ?? []).filter(w => !(w.resets_at > 0 && w.resets_at <= root.now))
+    }
+
+    function windowOf(id, kind) {
+        return root.windowsFor(id).find(w => w.kind === kind) ?? null
+    }
+
+    function fetchedAt(id) {
+        return Number(root.providerData[id]?.fetched_at ?? 0)
+    }
+
+    function isStale(id) {
+        const at = root.fetchedAt(id)
+        return at > 0 && root.now - at > root.refreshSeconds * 2 + 60
+    }
+
+    function updatedText(id) {
+        const at = root.fetchedAt(id)
+        if (at <= 0)
+            return root.loading ? "Checking…" : "Never updated"
+        const age = root.now - at
+        return age < 60 ? "Updated just now" : `Updated ${Planner.duration(age)} ago`
+    }
+
+    function buildPlan(id) {
+        const entry = root.providerData[id]
+        const label = root.providerLabel(id)
+        const weekly = (entry.windows ?? []).find(w => w.kind === "weekly")
+        if (!weekly) {
+            const monthly = (entry.windows ?? []).some(w => w.kind === "monthly")
+            return {
+                available: false,
+                reason: entry.fetched_at > 0
+                    ? (monthly ? `${label} only reports a monthly limit on this plan, so there is no week to plan.`
+                               : `${label} does not report a weekly quota, so there is nothing to plan.`)
+                    : (entry.error || "No usage data yet.")
+            }
+        }
+        return Planner.build({
+            now: root.now,
+            observedAt: weekly.observed_at,
+            used: weekly.used_percent,
+            resetsAt: weekly.resets_at,
+            windowSeconds: weekly.window_seconds,
+            reserve: root.reserveFor(id),
+            nearThreshold: root.planner.nearThreshold,
+            overThreshold: root.planner.overThreshold,
+            history: entry.history,
+            name: label,
+            otherLimits: entry.windows.filter(w => w.kind === "monthly")
+                .map(w => ({ label: w.label, used: w.used_percent, resetsAt: w.resets_at }))
+        })
+    }
+
+    // Keep the previous reading, marked by its own age, when a provider fails.
+    function storeProviders(providers) {
+        const next = Object.assign({}, root.providerData)
+        providers.forEach(entry => {
+            const failed = String(entry.error ?? "").length > 0
+            next[entry.id] = failed && entry.last_good
+                ? Object.assign({}, entry, entry.last_good)
+                : entry
+        })
+        root.now = Date.now() / 1000
+        root.providerData = next
     }
 
     function providerLabel(id) {
@@ -112,6 +203,7 @@ Singleton {
         if (providers.length === 0)
             throw new Error("agents-usage returned no providers")
         root.lastUpdated = Number(snapshot.updated) || (Date.now() / 1000)
+        root.storeProviders(providers)
 
         providers.forEach(provider => {
             const label = root.providerLabel(provider.id)
@@ -179,19 +271,49 @@ Singleton {
         root.lastError = ""
     }
 
-    function refresh() {
-        if (usageProcess.running)
+    // Opening the popup reuses a recent reading, and the button cannot be hammered.
+    function refresh(minimumAge) {
+        const time = Date.now() / 1000
+        root.now = time
+        if (usageProcess.running || time - root.lastAttempt < (minimumAge ?? 0))
             return
+        root.lastAttempt = time
         root.loading = true
         usageProcess.running = true
     }
 
     Timer {
-        interval: 120 * 1000
+        interval: root.refreshSeconds * 1000
         repeat: true
-        running: true
+        running: Config.ready
         triggeredOnStart: true
         onTriggered: root.refresh()
+    }
+
+    // Moves the countdowns and the expected pace; costs no provider calls.
+    Timer {
+        interval: 30 * 1000
+        repeat: true
+        running: true
+        onTriggered: root.now = Date.now() / 1000
+    }
+
+    // Show the stored readings at once after a restart, while the first refresh runs.
+    Process {
+        running: true
+        command: [Quickshell.env("HOME") + "/.local/bin/ai-usage", "--cached"]
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const providers = JSON.parse(text).providers
+                    if (root.lastUpdated === 0 && providers.length > 0)
+                        root.parseSnapshot(text)
+                } catch (error) {
+                    console.warn(`[AgentsBar] stored readings: ${error.message}`)
+                }
+            }
+        }
     }
 
     Process {

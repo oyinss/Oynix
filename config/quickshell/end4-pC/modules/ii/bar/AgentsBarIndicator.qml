@@ -12,9 +12,9 @@ MouseArea {
 
     property bool opened: false
 
-    readonly property color usageColor: AgentsBar.warning
-        ? Appearance.m3colors.m3error
-        : Appearance.colors.colOnLayer1
+    readonly property color usageColor: AgentsBar.status === "ok"
+        ? Appearance.colors.colOnLayer1
+        : AgentsBar.statusColor(AgentsBar.status)
 
     implicitWidth: content.implicitWidth
     implicitHeight: content.implicitHeight
@@ -24,7 +24,7 @@ MouseArea {
     onClicked: {
         root.opened = !root.opened
         if (root.opened)
-            AgentsBar.refresh()
+            AgentsBar.refresh(60)
     }
 
     RowLayout {
