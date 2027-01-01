@@ -1,72 +1,41 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 
-import qs.modules.common
-import qs.modules.common.functions
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import "keybinds/keybinds.js" as Keybinds
 
 /**
- * A service that provides access to Hyprland keybinds.
- * Uses the `get_keybinds.py` script to parse comments in config files in a certain format and convert to JSON.
+ * Every described Hyprland shortcut, read from the running compositor so that
+ * the default and custom files are both covered.
  */
 Singleton {
     id: root
-    property string keybindParserPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/hyprland/get_keybinds.py`)
-    property string defaultKeybindConfigPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/keybinds.lua`)
-    property string userKeybindConfigPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/custom/keybinds.lua`)
-    property var defaultKeybinds: {"children": []}
-    property var userKeybinds: {"children": []}
-    property var keybinds: ({
-        children: [
-            ...(defaultKeybinds.children ?? []),
-            ...(userKeybinds.children ?? []),
-        ]
-    })
+    property var keybinds: [] // { category, text, keys, combo }
+    readonly property var categories: Keybinds.categories(root.keybinds)
 
     Connections {
         target: Hyprland
 
         function onRawEvent(event) {
-            if (event.name == "configreloaded") {
-                getDefaultKeybinds.running = true
-                getUserKeybinds.running = true
-            }
+            if (event.name === "configreloaded") getKeybinds.running = true
         }
     }
 
     Process {
-        id: getDefaultKeybinds
+        id: getKeybinds
         running: true
-        command: [root.keybindParserPath, "--path", root.defaultKeybindConfigPath]
-        
-        stdout: SplitParser {
-            onRead: data => {
+        command: ["hyprctl", "binds", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
                 try {
-                    root.defaultKeybinds = JSON.parse(data)
+                    root.keybinds = Keybinds.list(JSON.parse(text))
                 } catch (e) {
-                    console.error("[CheatsheetKeybinds] Error parsing keybinds:", e)
-                }
-            }
-        }
-    }
-
-    Process {
-        id: getUserKeybinds
-        running: true
-        command: [root.keybindParserPath, "--path", root.userKeybindConfigPath]
-        
-        stdout: SplitParser {
-            onRead: data => {
-                try {
-                    root.userKeybinds = JSON.parse(data)
-                } catch (e) {
-                    console.error("[CheatsheetKeybinds] Error parsing keybinds:", e)
+                    console.error("[HyprlandKeybinds] Error parsing keybinds:", e)
                 }
             }
         }
     }
 }
-
