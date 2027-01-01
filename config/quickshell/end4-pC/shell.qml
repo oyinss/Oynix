@@ -42,6 +42,7 @@ ShellRoot {
 
     Component.onCompleted: {
         MaterialThemeLoader.reapplyTheme()
+        AppIconRecovery.load()
         Hyprsunset.load()
         FirstRunExperience.load()
         ConflictKiller.load()

@@ -155,7 +155,7 @@ RippleButton {
         Component {
             id: iconImageComponent
             IconImage {
-                source: Quickshell.iconPath(root.iconName, "image-missing")
+                source: AppIconRecovery.source(root.iconName)
                 width: 35
                 height: 35
             }
