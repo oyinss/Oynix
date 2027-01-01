@@ -60,12 +60,12 @@ Singleton {
     readonly property string selectedAsset: root.providerAssets[root.selectedProvider] ?? "opencodego.svg"
 
     function statusColor(status) {
-        const dark = Appearance.m3colors.darkmode
         switch (status) {
-        case "ok": return dark ? "#86CFA0" : "#2F7D4C"
-        case "near": return dark ? "#E9BC6B" : "#8F6100"
+        case "ok": return Appearance.colors.colPrimary
+        // The wallpaper palette has no warning colour, so this one stays amber.
+        case "near": return Appearance.m3colors.darkmode ? "#E9BC6B" : "#8F6100"
         case "over":
-        case "exhausted": return dark ? "#F2918A" : "#B3362D"
+        case "exhausted": return Appearance.colors.colError
         default: return Appearance.colors.colSubtext
         }
     }

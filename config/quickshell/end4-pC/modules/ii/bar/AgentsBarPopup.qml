@@ -213,12 +213,12 @@ LazyLoader {
                                 required property var modelData
                                 readonly property bool current: root.selectedProvider === modelData.id
                                 readonly property var tabPlan: AgentsBar.plans[modelData.id] ?? null
-                                readonly property color foreground: current ? Appearance.colors.colOnLayer2 : Appearance.colors.colSubtext
+                                readonly property color foreground: current ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 implicitHeight: 54
                                 radius: Appearance.rounding.small
-                                color: current ? Appearance.colors.colLayer3
+                                color: current ? Appearance.colors.colPrimaryContainer
                                     : (tabMouse.containsMouse ? Appearance.colors.colLayer2 : "transparent")
                                 border.width: current ? 1 : 0
                                 border.color: Appearance.colors.colOutline
