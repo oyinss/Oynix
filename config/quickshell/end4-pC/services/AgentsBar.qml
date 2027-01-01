@@ -70,6 +70,16 @@ Singleton {
         }
     }
 
+    function statusIcon(status) {
+        switch (status) {
+        case "ok": return "check_circle"
+        case "near": return "warning"
+        case "over": return "speed"
+        case "exhausted": return "block"
+        default: return "help"
+        }
+    }
+
     function reserveFor(id) {
         return Number((root.planner.reserves ?? {})[id] ?? 0)
     }

@@ -14,6 +14,8 @@ LazyLoader {
     id: root
 
     property bool opened: false
+    property bool settingsOpen: false
+    onOpenedChanged: if (!opened) settingsOpen = false
     property Item anchorItem
     property string selectedProvider: AgentsBar.selectedProvider
     readonly property var providers: [
@@ -139,6 +141,7 @@ LazyLoader {
             id: iconButton
             property string symbol
             property string hint
+            property color symbolColor: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer2
             implicitWidth: 32
             implicitHeight: 32
             buttonRadius: 16
@@ -147,7 +150,7 @@ LazyLoader {
                 text: iconButton.symbol
                 horizontalAlignment: Text.AlignHCenter
                 iconSize: Appearance.font.pixelSize.larger
-                color: Appearance.colors.colOnLayer2
+                color: iconButton.symbolColor
             }
             StyledToolTip { text: iconButton.hint }
         }
@@ -199,6 +202,28 @@ LazyLoader {
                     id: popupContent
                     width: parent.width
                     spacing: 10
+
+                    // ---------------------------------------------------- title
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 2
+                            text: "AI USAGE MANAGER"
+                            color: Appearance.colors.colOnLayer1
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.5
+                        }
+                        IconButton {
+                            symbol: "settings"
+                            hint: root.settingsOpen ? "Close settings" : "Settings"
+                            toggled: root.settingsOpen
+                            releaseAction: () => root.settingsOpen = !root.settingsOpen
+                        }
+                    }
 
                     // ------------------------------------------------ providers
                     RowLayout {
@@ -275,6 +300,20 @@ LazyLoader {
                                         font.pixelSize: Appearance.font.pixelSize.smaller
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // ------------------------------------------------- settings
+                    Card {
+                        visible: root.settingsOpen
+                        Loader {
+                            Layout.fillWidth: true
+                            active: root.settingsOpen
+                            sourceComponent: PlannerSettings {
+                                planned: root.planned
+                                providerId: root.selectedProvider
+                                providerName: root.selectedLabel
                             }
                         }
                     }
@@ -366,12 +405,21 @@ LazyLoader {
                                     border.width: 1
                                     border.color: Qt.alpha(tone, 0.6)
                                     Behavior on color { animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this) }
-                                    StyledText {
+                                    RowLayout {
                                         anchors.centerIn: parent
-                                        text: root.plan?.statusLabel ?? ""
-                                        color: pill.tone
-                                        font.pixelSize: Appearance.font.pixelSize.small
-                                        font.weight: Font.DemiBold
+                                        spacing: 4
+                                        MaterialSymbol {
+                                            text: AgentsBar.statusIcon(root.plan?.status ?? "")
+                                            iconSize: Appearance.font.pixelSize.normal
+                                            fill: 1
+                                            color: pill.tone
+                                        }
+                                        StyledText {
+                                            text: root.plan?.statusLabel ?? ""
+                                            color: pill.tone
+                                            font.pixelSize: Appearance.font.pixelSize.small
+                                            font.weight: Font.DemiBold
+                                        }
                                     }
                                 }
                             }
@@ -503,7 +551,7 @@ LazyLoader {
                             spacing: 4
                             StyledText {
                                 Layout.fillWidth: true
-                                text: "Details, reserve and warnings"
+                                text: "Details"
                                 color: Appearance.colors.colOnLayer1
                                 font.pixelSize: Appearance.font.pixelSize.smallie
                             }
@@ -524,7 +572,6 @@ LazyLoader {
                             active: root.planned && AgentsBar.planner.showDetails
                             sourceComponent: PlannerDetails {
                                 plan: root.plan
-                                providerId: root.selectedProvider
                                 providerName: root.selectedLabel
                             }
                         }
