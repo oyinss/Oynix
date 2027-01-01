@@ -1,6 +1,9 @@
 hl.bind("CTRL+SUPER+ALT+Slash", hl.dsp.exec_cmd("xdg-open ~/.config/hypr/custom/keybinds.lua"), {description = "Edit user keybinds"} )
 hl.bind("SUPER + Print", hl.dsp.global("quickshell:regionScreenshotSave"), { description = "Utilities: Region screenshot >> save & copy" })
 
+-- end4-pC has a single panel family, so the default "cycle" bind has nothing to call
+hl.unbind("CTRL + SUPER + P")
+
 --##! Search interrupt
 -- The shell toggles the overview when SUPER is released unless something clears
 -- its "super release might trigger" flag first. Hyprland 0.57 dropped the old

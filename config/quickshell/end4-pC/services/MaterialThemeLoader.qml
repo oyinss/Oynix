@@ -85,4 +85,20 @@ Singleton {
         }
         onLoadFailed: root.resetFilePathNextTime();
     }
+
+    function toggleLightDark() {
+        const mode = Appearance.m3colors.darkmode ? "light" : "dark";
+        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", mode, "--noswitch"]);
+    }
+
+    CompositorGlobalShortcut {
+        name: "toggleLightDark"
+        description: "Toggles between dark theme and light theme"
+        onPressed: root.toggleLightDark()
+    }
+
+    IpcHandler {
+        target: "theme"
+        function toggleLightDark(): void { root.toggleLightDark() }
+    }
 }
