@@ -15,6 +15,7 @@ Singleton {
 
     enum Action {
         Copy,
+        SaveAndCopy,
         Edit,
         Search,
         CharRecognition,
@@ -58,6 +59,21 @@ Singleton {
                 ]
 
                 break;
+            case ScreenshotAction.Action.SaveAndCopy:
+                // Always writes a file, whatever screenSnip.savePath says
+                return [
+                    "bash", "-c",
+                    `dir="$(xdg-user-dir PICTURES 2>/dev/null || printf '%s' "$HOME/Pictures")/Screenshots" && \
+                    mkdir -p "$dir" && \
+                    file="$dir/Screenshot_$(date '+%Y-%m-%d_%H.%M.%S').png" && \
+                    ${cropBase} png:"$file" && { \
+                        wl-copy --type image/png < "$file" \
+                        && notify-send "Screenshot saved and copied" "$file" -a "Screen Snip" -i "$file" \
+                        || notify-send "Screenshot saved, but not copied" "$file" -a "Screen Snip" -i "$file"; \
+                        true; \
+                    } || notify-send "Screenshot failed" "Could not save to Pictures/Screenshots" -a "Screen Snip" -u critical; \
+                    ${cleanup}`
+                ]
             case ScreenshotAction.Action.Edit:
                 return ["bash", "-c", `${cropToStdout} | ${annotationCommand} && ${cleanup}`]
                 break;
