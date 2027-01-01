@@ -1,10 +1,12 @@
 # Started without DISPLAY: when Xwayland is dead its X11 socket still accepts nobody,
 # and OpenBot freezes on it before showing a window. It runs natively on Wayland.
+# Keep the full /usr/bin/env path: OpenBot rewrites this file at every start unless
+# Exec names another program by a path that exists.
 [Desktop Entry]
 Type=Application
 Name=OpenBot
 Comment=A local-first multi-agent desktop workspace.
-Exec=env -u DISPLAY /opt/openbot/openbot %U
+Exec=/usr/bin/env -u DISPLAY /opt/openbot/openbot %U
 Icon=openbot
 Terminal=false
 StartupNotify=true
